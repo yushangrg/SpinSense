@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Trained detector (recreated by calibration)
+models/*.joblib
+
+# Editors and OS
+.vscode/
+.DS_Store
+Thumbs.db

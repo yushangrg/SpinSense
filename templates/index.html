@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SpinSense · Washing Machine Health Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-icon" viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="4"/>
+        <circle cx="20" cy="20" r="9" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 4"/>
+        <circle cx="25" cy="15" r="4" fill="var(--coral)"/>
+      </svg>
+      <div>
+        <span class="brand-name">SpinSense</span>
+        <span class="brand-tagline">Washing machine health monitor</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="live-dot is-paused" id="live-dot" aria-hidden="true"></span>
+      <span id="live-label">Idle</span>
+      <span class="chip" id="status-chip">No data</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="panel controls" aria-label="Controls">
+      <section class="step">
+        <h2 class="step-title"><span class="step-number">1</span>Calibrate</h2>
+        <p class="hint">Upload a recording of the machine running normally. SpinSense learns what normal vibration looks like (at least {{ min_seconds }} seconds).</p>
+        <p class="calibration" id="calibration-status">Not calibrated</p>
+        <form class="upload" data-endpoint="/api/calibrate" data-success="Calibrated on">
+          <label for="calibrate-file">Normal recording (CSV)</label>
+          <input id="calibrate-file" name="file" type="file" accept=".csv">
+          <button type="submit" class="button button-primary">Calibrate</button>
+        </form>
+      </section>
+
+      <section class="step">
+        <h2 class="step-title"><span class="step-number">2</span>Monitor</h2>
+        <p class="hint">Upload a recording to check. It is analysed one second at a time.</p>
+        <form class="upload" data-endpoint="/api/recording" data-success="Monitoring">
+          <label for="monitor-file">Recording to check (CSV)</label>
+          <input id="monitor-file" name="file" type="file" accept=".csv">
+          <button type="submit" class="button button-primary">Start monitoring</button>
+        </form>
+      </section>
+
+      <p class="message" id="message" role="status"></p>
+
+      <div class="control-group">
+        <label class="switch">
+          <input type="checkbox" id="live-toggle" checked>
+          <span class="switch-track" aria-hidden="true"></span>
+          <span>Live monitoring</span>
+        </label>
+        <button type="button" class="button" id="reset">Clear history</button>
+      </div>
+
+      <dl class="details">
+        <dt>Calibrated on</dt><dd id="calibrated-on">–</dd>
+        <dt>Normal data</dt><dd id="calibrated-seconds">–</dd>
+        <dt>Score threshold</dt><dd id="score-threshold">–</dd>
+        <dt>RMS threshold</dt><dd id="rms-threshold">–</dd>
+      </dl>
+      <p class="hint">CSV files need a time column and x, y, z acceleration columns (phyphox phone app or ESP32).</p>
+    </aside>
+
+    <main class="content">
+      <section class="banner" id="banner" aria-live="polite">
+        <div class="banner-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M2 12 H6 L9 5 L13 19 L16 12 H22"/></svg>
+        </div>
+        <div>
+          <p class="banner-title" id="banner-title">Loading…</p>
+          <p class="banner-text" id="banner-text"></p>
+        </div>
+      </section>
+
+      <section class="metrics" aria-label="Key readings">
+        <article class="metric">
+          <span class="metric-label">Vibration level (RMS)</span>
+          <span class="metric-value" id="metric-rms">–</span>
+          <span class="metric-note" id="metric-rms-note"></span>
+        </article>
+        <article class="metric">
+          <span class="metric-label">Anomaly score</span>
+          <span class="metric-value" id="metric-score">–</span>
+          <span class="metric-note" id="metric-score-note"></span>
+        </article>
+        <article class="metric">
+          <span class="metric-label">Main frequency</span>
+          <span class="metric-value" id="metric-freq">–</span>
+          <span class="metric-note" id="metric-freq-note"></span>
+        </article>
+        <article class="metric">
+          <span class="metric-label">Alerts</span>
+          <span class="metric-value" id="metric-alerts">0</span>
+          <span class="metric-note" id="metric-source"></span>
+        </article>
+      </section>
+
+      <section class="charts">
+        <article class="panel">
+          <h2 class="panel-title">Live vibration <span class="subtle">last second</span></h2>
+          <div class="chart-box"><canvas id="vibration-chart" role="img" aria-label="Vibration on x, y and z axes over the last second"></canvas></div>
+        </article>
+        <article class="panel">
+          <h2 class="panel-title">Anomaly score <span class="subtle">last two minutes</span></h2>
+          <div class="chart-box"><canvas id="score-chart" role="img" aria-label="Anomaly score over time compared with the threshold"></canvas></div>
+        </article>
+      </section>
+
+      <section class="tables">
+        <article class="panel">
+          <h2 class="panel-title">Alert history</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Time</th><th>Recording</th><th>Status</th><th>Score</th><th>RMS (g)</th></tr></thead>
+              <tbody id="alerts-body"></tbody>
+            </table>
+          </div>
+          <p class="empty" id="alerts-empty">No alerts yet.</p>
+        </article>
+        <article class="panel">
+          <h2 class="panel-title">Detection scorecard</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Recording</th><th>Seconds</th><th>% flagged</th></tr></thead>
+              <tbody id="scorecard-body"></tbody>
+            </table>
+          </div>
+          <p class="hint">Normal recordings should stay near 0% (false alarms); faulty ones should be near 100%.</p>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <footer class="footer">SpinSense · Final Year Project · University of Roehampton</footer>
+
+  <script src="{{ url_for('static', filename='js/vendor/chart.umd.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>
