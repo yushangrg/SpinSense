@@ -12,3 +12,7 @@ models/*.joblib
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Downloaded and generated datasets
+data/raw/
+data/recordings/*.csv
